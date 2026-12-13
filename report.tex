@@ -1,0 +1,103 @@
+\documentclass[12pt]{article}
+\usepackage[letterpaper,margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,float}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+\begin{center}
+{\LARGE Predicting Chronological Age from 10-Second ECGs}\\[8pt]
+Ujjwal Jung Karki \quad Panther ID 002856730\\
+STAT 8305: Pattern Recognition\\
+Final Project \quad$|$\quad Option 1: Regression with Non-Tabular Data
+\end{center}
+
+\section{Dataset and research question}
+Age-related changes in cardiac electrical activity appear in the electrocardiogram (ECG). Deep learning can estimate age from ECGs [3], and the gap between this estimate and recorded age has been studied as a predictor of mortality [4]. Knowing which parts of the signal carry age information helps show what such models need from a recording. I ask: does information about the temporal order of the ECG improve prediction of recorded age beyond lead-wise amplitude summaries?
+
+PTB-XL v1.0.3 contains 21,799 ten-second clinical ECGs from 18,869 patients [1, 2]. I used the 100 Hz recordings and retained ECGs with recorded ages from 18 through 89 years. This restriction defines an adult cohort and avoids the dataset's special coding for ages above 89. Of the original records, 426 fell outside the age range, none had missing age, and no eligible record had nonfinite signals. The analysis retained 21,373 ECGs from 18,495 patients.
+
+\section{Regression problem and motivation}
+The response $y_i$ is the recorded age in years for ECG $i$. Each input $X_i\in\mathbb{R}^{8\times1000}$ has eight synchronized voltage traces in millivolts with 1,000 ordered samples each, and the objective is to predict $y_i$ from $X_i$. The leads are I, II, and V1--V6; the other four limb leads are linear combinations of I and II. The ECG is non-tabular because its channel and time axes encode structure: reordering samples can destroy waveform shape while leaving amplitude quantiles unchanged. The modeling challenge is to use this local and longer-range timing from 8,000 correlated values per record. Only the ECG provides predictors. Patient IDs are used for grouping.
+
+\section{Methods}
+The proposed model is a one-dimensional convolutional neural network (CNN) on the ordered waveform. It is compared with a baseline ridge regression on amplitude summaries. An intermediate ridge model adds temporal features while keeping the model class fixed.
+
+\textbf{Baseline: summary ridge.} Five statistics per lead (standard deviation, interquartile range, and 10th, 50th, and 90th percentiles) give 40 features, none of which depends on sample order. For standardized features $z_i$, ridge minimizes
+\[
+\sum_{i\in\mathcal{T}}(y_i-\beta_0-z_i^{\top}\beta)^2+\alpha\|\beta\|_2^2,
+\]
+where $\mathcal{T}$ is the training set and the intercept $\beta_0$ is unpenalized.
+
+\textbf{Intermediate: temporal ridge.} This model adds nine lagged autocorrelations per lead to the same summaries, for 112 predictors. For one trace let $u_t=x_t-\bar{x}$ and $T=1000$. The feature at lag $\ell$ is
+\[
+a_\ell=\frac{(T-\ell)^{-1}\sum_{t=1}^{T-\ell}u_tu_{t+\ell}}{T^{-1}\sum_{t=1}^{T}u_t^2},\qquad \ell\in\{2,5,10,20,40,60,80,100,120\}.
+\]
+A constant trace receives zero. The lags span 20--1,200 ms.
+
+\textbf{Proposed: waveform CNN.} Three padded convolution layers have 16, 32, and 64 output channels and kernel widths of 15, 11, and 9. The first uses stride two. Each is followed by a ReLU, with width-two max pooling after the first two. Global average pooling and a linear layer give one age prediction. The first kernel spans 150 ms, enough to cover a typical QRS complex, and the final layer's receptive field spans 125 samples (1.25 s). Convolutions combine leads and share weights over time.
+
+\section{Analysis procedure and validation}
+I used the official patient-grouped PTB-XL folds [1]: folds 1--8 for training (17,090 ECGs, 14,735 patients), fold 9 for validation (2,132 ECGs, 1,899 patients), and fold 10 for testing (2,151 ECGs, 1,861 patients). The code checks that patient sets are disjoint, ECG IDs are unique, and each record has the expected lead names, sampling rate, length, and voltage units. All models were evaluated on the same test ECGs.
+
+Feature and channel scaling and the CNN's age-centering constant were estimated from training data only. Each ridge model selected $\alpha$ from $\{0.001,0.01,0.1,1,10,100,1000\}$ by validation mean absolute error (MAE). Both selected 0.001, the smallest value; their test errors matched, to two decimals, those of an earlier run that selected 0.1. The CNN minimized absolute error using Adam (learning rate 0.001, batch size 128, seed 8305) for up to 60 epochs, stopping after five epochs without validation improvement. It stopped at epoch 39, and the epoch 34 checkpoint (validation MAE 8.18) was tested.
+
+An initial run capped CNN training at 25 epochs. The best epoch was at the cap, with test MAE 8.54. I therefore raised the cap to 60 and widened the $\alpha$ grid. Because these changes followed a look at test results, the final test figures are not from a completely untouched test set.
+
+I report MAE and root mean square error (RMSE), which weights large misses more heavily. For paired comparisons, I resampled test patients with replacement, kept all their ECGs, and computed 95\% percentile intervals from 2,000 draws (seed 8305). These reflect test-patient variability conditional on the fitted models. Versions were NumPy 1.26.4, pandas 2.2.3, scikit-learn 1.8.0, Matplotlib 3.10.8, WFDB 5.15.0, and PyTorch 2.2.2. Code and run instructions are submitted separately.
+
+\section{Results and interpretation}
+\begin{table}[H]
+\centering
+\caption{Test performance on fold 10, in years. Gain is the MAE reduction relative to summary ridge.}
+\begin{tabular}{lcccc}
+\toprule
+Model & MAE & RMSE & Gain & 95\% CI for gain\\
+\midrule
+Training-mean age & 14.01 & --- & --- & ---\\
+Summary ridge & 12.08 & 14.95 & --- & ---\\
+Temporal ridge & 10.96 & 13.65 & 1.12 & [0.91, 1.32]\\
+Waveform CNN & 8.37 & 10.57 & 3.71 & [3.33, 4.10]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Amplitude summaries improved on always predicting the training-set mean age by 1.93 years. Adding temporal features reduced MAE by a further 1.12 years (9.3\%). The CNN reduced MAE by 3.71 years (30.7\%) relative to the baseline and by 2.59 years (95\% CI 2.25--2.92) relative to temporal ridge. RMSE gave the same ranking.
+
+\begin{table}[H]
+\centering
+\caption{MAE and mean signed error (predicted minus recorded) by age band, in years.}
+\begin{tabular}{lrcccccc}
+\toprule
+ & & \multicolumn{3}{c}{MAE} & \multicolumn{3}{c}{Mean signed error}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Age & $n$ & Summary & Temporal & CNN & Summary & Temporal & CNN\\
+\midrule
+18--39 & 271 & 22.98 & 18.67 & 10.60 & $+22.92$ & $+18.51$ & $+9.09$\\
+40--59 & 641 & 8.78 & 8.33 & 7.88 & $+7.62$ & $+5.99$ & $+3.81$\\
+60--79 & 933 & 8.78 & 8.37 & 7.01 & $-7.05$ & $-5.97$ & $-3.21$\\
+80--89 & 306 & 19.38 & 17.53 & 11.59 & $-19.21$ & $-17.39$ & $-10.79$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{residuals.png}
+\caption{Signed error for the same held-out ECGs. Above zero indicates overprediction.}
+\end{figure}
+
+All three models overpredicted younger adults and underpredicted older adults. Temporal features and then the CNN reduced this pattern, with the largest gains in the youngest and oldest bands. Because temporal ridge differs from the baseline only by the autocorrelations, its gain shows that timing relationships within leads carry age information not present in the amplitude summaries. These features average over the whole recording and ignore relationships between leads. The CNN can learn local waveform shapes and cross-lead patterns, which may explain its additional gain, although this analysis does not isolate those mechanisms.
+
+\section{Discussion and conclusions}
+The answer to the research question is yes: temporal information improved age prediction, both as added features in the same model class and, more strongly, through a CNN on the ordered waveform. The CNN comparison changes both representation and model class, so its gain cannot be assigned to either alone.
+
+Errors remain large and age-dependent. The pattern is consistent with predictions shrinking toward the common middle ages, but the residual plot cannot establish the cause. The CNN used one architecture and one random seed without a systematic hyperparameter search, and no experiment identified which waveform segments or leads drive its predictions. Performance was measured on held-out patients from one dataset, so results for other cohorts or recording settings are unknown and apply only to ages 18--89. Finally, this study measures prediction of chronological age; its errors should not be read as measures of biological aging.
+
+\clearpage
+\begin{thebibliography}{9}
+\bibitem{a} P. Wagner, N. Strodthoff, R. Bousseljot, W. Samek, and T. Schaeffter. PTB-XL, a large publicly available electrocardiography dataset, version 1.0.3. \emph{PhysioNet}, 2022. \href{https://doi.org/10.13026/kfzx-aw45}{doi:10.13026/kfzx-aw45}.
+\bibitem{b} P. Wagner et al. PTB-XL, a large publicly available electrocardiography dataset. \emph{Scientific Data}, 7:154, 2020. \href{https://doi.org/10.1038/s41597-020-0495-6}{doi:10.1038/s41597-020-0495-6}.
+\bibitem{c} Z. I. Attia et al. Age and sex estimation using artificial intelligence from standard 12-lead ECGs. \emph{Circulation: Arrhythmia and Electrophysiology}, 12(9):e007284, 2019. \href{https://doi.org/10.1161/CIRCEP.119.007284}{doi:10.1161/CIRCEP.119.007284}.
+\bibitem{d} E. M. Lima et al. Deep neural network-estimated electrocardiographic age as a mortality predictor. \emph{Nature Communications}, 12:5117, 2021. \href{https://doi.org/10.1038/s41467-021-25351-7}{doi:10.1038/s41467-021-25351-7}.
+\end{thebibliography}
+\end{document}

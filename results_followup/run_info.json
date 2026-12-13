@@ -1,0 +1,63 @@
+{
+  "dataset": "PTB-XL v1.0.3",
+  "seed": 8305,
+  "mean_age_baseline_mae": 14.007620688351302,
+  "cnn_minus_temporal": {
+    "mae_difference": -2.5887842580709925,
+    "ci95": [
+      -2.9233929062431723,
+      -2.245717662048986
+    ]
+  },
+  "leads": [
+    "I",
+    "II",
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6"
+  ],
+  "lags_samples": [
+    2,
+    5,
+    10,
+    20,
+    40,
+    60,
+    80,
+    100,
+    120
+  ],
+  "cohort": {
+    "source_records": 21799,
+    "source_patients": 18869,
+    "missing_age": 0,
+    "age_outside_range": 426,
+    "nonfinite_waveforms": 0,
+    "retained_records": 21373,
+    "splits": {
+      "train": {
+        "records": 17090,
+        "patients": 14735
+      },
+      "validation": {
+        "records": 2132,
+        "patients": 1899
+      },
+      "test": {
+        "records": 2151,
+        "patients": 1861
+      }
+    }
+  },
+  "packages": {
+    "numpy": "1.26.4",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.8.0",
+    "matplotlib": "3.10.8",
+    "wfdb": "5.15.0",
+    "torch": "2.2.2"
+  }
+}

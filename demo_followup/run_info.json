@@ -1,0 +1,58 @@
+{
+  "dataset": "synthetic demo",
+  "seed": 8305,
+  "mean_age_baseline_mae": 17.721518238269102,
+  "cnn_minus_temporal": {
+    "mae_difference": 17.568625525876225,
+    "ci95": [
+      12.605099292069049,
+      22.946082639629378
+    ]
+  },
+  "leads": [
+    "I",
+    "II",
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6"
+  ],
+  "lags_samples": [
+    2,
+    5,
+    10,
+    20,
+    40,
+    60,
+    80,
+    100,
+    120
+  ],
+  "cohort": {
+    "source_records": 160,
+    "retained_records": 160,
+    "splits": {
+      "train": {
+        "records": 128,
+        "patients": 128
+      },
+      "validation": {
+        "records": 16,
+        "patients": 16
+      },
+      "test": {
+        "records": 16,
+        "patients": 16
+      }
+    }
+  },
+  "packages": {
+    "numpy": "1.26.4",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.8.0",
+    "matplotlib": "3.10.8",
+    "torch": "2.2.2"
+  }
+}
